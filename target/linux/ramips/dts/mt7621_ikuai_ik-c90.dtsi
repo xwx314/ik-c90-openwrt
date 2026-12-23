@@ -98,9 +98,11 @@
  * untouched. */
 
 /*
- * MT7530 DSA switch: IK-C90 has 3 external Gigabit ports.
- * FIXME: confirm which switch ports are wired to the RJ45 labels on the case
- * (port@0..port@3 are LAN candidates, port@4 is the usual WAN port on MT7621).
+ * MT7530 DSA switch: IK-C90 has 3 external Gigabit jacks.
+ * Jack wiring verified against the STOCK kernel log (2026-12-23):
+ *   stock enables switch ports 0 ("modem"), 2 ("veth1"), 3 ("veth2")
+ *   -> the three RJ45 jacks are wired to PHYs 0, 2, 3.
+ * Ports 1 and 4 are NOT wired to any jack.
  */
 &switch0 {
 	ports {
@@ -110,15 +112,21 @@
 		};
 
 		port@1 {
+			status = "disabled";
+		};
+
+		port@2 {
 			status = "okay";
 			label = "lan2";
 		};
 
-		port@4 {
+		port@3 {
 			status = "okay";
 			label = "wan";
-			/* nvmem-cells = <&macaddr_factory_...>; */
-			/* nvmem-cell-names = "mac-address"; */
+		};
+
+		port@4 {
+			status = "disabled";
 		};
 	};
 };
