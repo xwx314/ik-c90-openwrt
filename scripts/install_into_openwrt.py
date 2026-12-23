@@ -50,7 +50,13 @@ def insert_before_default(path, snippet, marker, func_name=None):
             default_idx = i
             break
     if default_idx is None:
-        raise RuntimeError("default '*)' case not found in %s (%s)" % (path, func_name or "file"))
+        # fallback: case block without a default branch -> insert before final esac
+        for i in range(end - 1, start, -1):
+            if re.match(r"^\s*esac\s*$", lines[i]):
+                default_idx = i
+                break
+    if default_idx is None:
+        raise RuntimeError("neither '*)' default nor 'esac' found in %s (%s)" % (path, func_name or "file"))
 
     backup(path)
     lines.insert(default_idx, snippet)
@@ -133,8 +139,8 @@ def main():
     envtools = os.path.join(root, "package", "boot", "uboot-tools", "uboot-envtools",
                             "files", "ramips")
     insert_before_default(envtools,
-                          '\tikuai,ik-c90)\n\t\tubootenv_add_uci_config "/dev/mtd1" "0x0" "0x80000" "0x20000"\n\t\t;;\n',
-                          'ubootenv_add_uci_config "/dev/mtd1" "0x0" "0x80000" "0x20000"')
+                          '\tikuai,ik-c90)\n\t\tubootenv_add_uci_config "/dev/mtd1" "0x0" "0x20000" "0x20000"\n\t\t;;\n',
+                          'ubootenv_add_uci_config "/dev/mtd1" "0x0" "0x20000" "0x20000"')
 
     # 6. rootfs overlay (files/ is picked up automatically by the OpenWrt build system)
     src_files = os.path.join(PKG, "files")
