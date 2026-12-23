@@ -1,0 +1,76 @@
+name: Build OpenWrt for iKuai IK-C90
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/lib/jvm || true
+          sudo docker image prune --all --force || true
+          df -h
+
+      - name: Checkout OpenWrt 25.12
+        run: |
+          git clone --depth 1 -b v25.12.4 https://github.com/openwrt/openwrt.git openwrt
+          cd openwrt && git log --oneline -1
+
+      - name: Apply IK-C90 adaptation
+        run: |
+          python3 openwrt-ik-c90/scripts/install_into_openwrt.py openwrt
+          echo "--- mt7621.mk tail ---"
+          tail -n 30 openwrt/target/linux/ramips/image/mt7621.mk
+          echo "--- 02_network ik-c90 ---"
+          grep -A 2 "ik-c90" openwrt/target/linux/ramips/mt7621/base-files/etc/board.d/02_network || true
+
+      - name: Update & install feeds
+        run: |
+          cd openwrt
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+
+      - name: Configure
+        run: |
+          cd openwrt
+          make defconfig
+          grep -E "ikuai_ik-c90|luci=y" .config || (echo "CONFIG MISSING"; exit 1)
+
+      - name: Download sources
+        run: |
+          cd openwrt
+          make download -j8
+
+      - name: Build firmware
+        run: |
+          cd openwrt
+          make -j$(nproc) V=s
+        timeout-minutes: 350
+
+      - name: List output
+        if: always()
+        run: |
+          ls -la openwrt/bin/targets/ramips/mt7621/ 2>/dev/null || echo "no firmware output"
+
+      - name: Upload firmware artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ik-c90-firmware
+          path: |
+            openwrt/bin/targets/ramips/mt7621/*.bin
+            openwrt/bin/targets/ramips/mt7621/*.manifest
+          if-no-files-found: error
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: openwrt/logs/
