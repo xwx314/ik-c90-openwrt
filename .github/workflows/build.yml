@@ -34,6 +34,7 @@ jobs:
           key: ik-c90-dl-toolchain-v1
           restore-keys: |
             ik-c90-dl-toolchain-
+          save-always: true
 
       - name: Apply IK-C90 adaptation
         run: |
@@ -42,6 +43,28 @@ jobs:
           tail -n 30 openwrt/target/linux/ramips/image/mt7621.mk
           echo "--- 02_network ik-c90 ---"
           grep -A 2 "ik-c90" openwrt/target/linux/ramips/mt7621/base-files/etc/board.d/02_network || true
+
+      - name: Validate DTS references (fail fast in ~10s)
+        run: |
+          python3 - <<'PYEOF'
+          import re, sys
+          base = open('openwrt/target/linux/ramips/dts/mt7621.dtsi', encoding='utf-8').read()
+          labels = set(re.findall(r'(\w+)\s*:\s*[\w@,\-]+\s*\{', re.sub(r'/\*.*?\*/', '', base, flags=re.S)))
+          fail = False
+          for fn in ('openwrt/target/linux/ramips/dts/mt7621_ikuai_ik-c90.dtsi',
+                     'openwrt/target/linux/ramips/dts/mt7621_ikuai_ik-c90.dts'):
+              s = re.sub(r'/\*.*?\*/', '', open(fn, encoding='utf-8').read(), flags=re.S)
+              s = re.sub(r'//[^\n]*', '', s)
+              own = set(re.findall(r'(\w+)\s*:\s*[\w@,\-]+\s*\{', s))
+              for r in sorted(set(re.findall(r'&(\w+)', s))):
+                  ok = r in labels or r in own
+                  print('%s &%s %s' % (fn.split("/")[-1], r, 'OK' if ok else 'MISSING'))
+                  if not ok:
+                      fail = True
+          if fail:
+              sys.exit('DTS label validation FAILED')
+          print('DTS label validation PASSED')
+          PYEOF
 
       - name: Update & install feeds
         run: |
