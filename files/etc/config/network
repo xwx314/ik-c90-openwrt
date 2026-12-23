@@ -1,0 +1,64 @@
+# /etc/config/network -- IK-C90 OpenWrt 25.12
+# 3x Gigabit: lan1 lan2 (LAN bridge) + wan (wired WAN)
+# Built-in Quectel RM500U-CNV: usb0 (CDC-NCM) -> wwan_5g
+
+config interface 'loopback'
+	option device 'lo'
+	option proto 'static'
+	option ipaddr '127.0.0.1'
+	option netmask '255.0.0.0'
+
+config globals 'globals'
+	option ula_prefix 'fd00:ik90::/48'
+
+config device 'lan_br'
+	option name 'br-lan'
+	option type 'bridge'
+	list ports 'lan1'
+	list ports 'lan2'
+
+config interface 'lan'
+	option device 'br-lan'
+	option proto 'static'
+	option ipaddr '192.168.1.1'
+	option netmask '255.255.255.0'
+	option ip6assign '60'
+
+config interface 'wan'
+	option device 'wan'
+	option proto 'dhcp'
+	option metric '10'
+	option ipv6 'auto'
+	# user-requested MAC clone (applies to wired WAN port)
+	option macaddr '08:9e:4b:11:0b:53'
+
+config interface 'wan6'
+	option device 'wan'
+	option proto 'dhcpv6'
+	option reqaddress 'try'
+	option reqprefix 'auto'
+	option metric '10'
+
+# --- Built-in 5G (RM500U-CNV, NCM self-dialing) ---
+# The modem runs AT+QNETDEVCTL=1,3,1 and exposes a standard CDC-NCM NIC.
+# OpenWrt only needs DHCP on that NIC; no quectel-CM / QMI / MBIM required.
+config interface 'wwan_5g'
+	option device 'usb0'
+	option proto 'dhcp'
+	option metric '20'		# higher than wired wan => 5G is failover WAN
+	option defaultroute '1'
+	option peerdns '1'
+	option ipv6 '1'
+	option auto '1'
+
+config interface 'wwan6_5g'
+	option device '@wwan_5g'
+	option proto 'dhcpv6'
+	option extendprefix '1'
+	option reqaddress 'try'
+	option reqprefix 'auto'
+	option metric '20'
+
+# If your modem is switched to QMI or MBIM mode instead of NCM, change
+# wwan_5g.device to wwan0 / wwan0_1 and use proto 'qmi' or 'mbim' with
+# uqmi / umbim instead of 'dhcp'.
