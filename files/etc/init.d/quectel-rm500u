@@ -1,0 +1,212 @@
+#!/bin/sh /etc/rc.common
+# Quectel RM500U-CNV 5G modem bring-up for iKuai IK-C90
+#
+# Uses only upstream OpenWrt packages (kmod-usb-net-cdc-ncm, kmod-usb-serial-option,
+# comgt). The modem self-dials via AT+QNETDEVCTL=1,3,1 in NCM mode and the
+# CDC-NCM interface (usb0) obtains its address via DHCP from netifd.
+#
+# Reference AT command sequence (Quectel RM500U-CNV):
+#   AT+QCFG="usbnet",5        -> NCM mode (Linux recommended)
+#   AT+QCFG="nat",0           -> bridge / no modem-side NAT
+#   AT+CFUN=1,1               -> reboot modem to apply usbnet
+#   AT+QICSGP=1,1,"APN","","",1 -> set APN (IPv4)
+#   AT+QNETDEVCTL=1,3,1       -> enable auto-dial + auto-reconnect
+#
+# VID/PID: 2c7c:0900 (NCM), AT port: /dev/ttyUSB2, NIC: usb0, driver: cdc_ncm
+
+START=95
+STOP=10
+EXTRA_COMMANDS="status info apn"
+EXTRA_HELP="	status  Show modem/NIC state
+	info    Query modem identification
+	apn     Show detected/configured APN"
+
+. /lib/functions.sh
+
+LOCK=/tmp/quectel-rm500u.lock
+
+config_load quectel-rm500u
+config_get CFG_AT rm500u at_device '/dev/ttyUSB2'
+config_get CFG_USBNET rm500u usbnet '5'
+config_get CFG_CID rm500u cid '1'
+config_get CFG_APN rm500u apn ''
+config_get CFG_USER rm500u username ''
+config_get CFG_PASS rm500u password ''
+config_get CFG_IPTYPE rm500u ip_type '1'
+config_get CFG_IFACE rm500u netdev_iface 'usb0'
+config_get CFG_ENABLED rm500u enabled '1'
+
+at_flush() {
+	local dev="$1" line
+	exec 3<>"$dev" 2>/dev/null || return 1
+	while IFS= read -r -t 0 line <&3; do :; done 2>/dev/null
+	exec 3<&-
+	return 0
+}
+
+# at_cmd <tty_device> <command> [timeout_seconds]
+# Prints all response lines to stdout; returns 0 on OK, 1 on ERROR, 2 on timeout.
+at_cmd() {
+	local dev="$1" cmd="$2" timeout="${3:-3}" line
+	[ -c "$dev" ] || return 2
+	at_flush "$dev"
+	stty -F "$dev" 115200 cs8 -cstopb -parenb -echo -echoe -echok -icanon 2>/dev/null
+	exec 3<>"$dev" || return 2
+	printf '%s\r\n' "$cmd" >&3
+	while IFS= read -r -t "$timeout" line <&3; do
+		line=$(printf '%s' "$line" | tr -d '\r')
+		printf '%s\n' "$line"
+		case "$line" in
+			OK) exec 3<&-; return 0 ;;
+			ERROR|+CME\ ERROR|+CMS\ ERROR) exec 3<&-; return 1 ;;
+		esac
+	done
+	exec 3<&-
+	return 2
+}
+
+find_at_port() {
+	local d out
+	if [ -c "$CFG_AT" ]; then
+		out=$(at_cmd "$CFG_AT" "ATI" 2 2>/dev/null)
+		case "$out" in
+			*Quectel*|*RM500U*) printf '%s\n' "$CFG_AT"; return 0 ;;
+		esac
+	fi
+	for d in /dev/ttyUSB2 /dev/ttyUSB0 /dev/ttyUSB1 /dev/ttyUSB3 /dev/ttyACM0; do
+		[ -c "$d" ] || continue
+		out=$(at_cmd "$d" "ATI" 2 2>/dev/null)
+		case "$out" in
+			*Quectel*|*RM500U*) printf '%s\n' "$d"; return 0 ;;
+		esac
+	done
+	return 1
+}
+
+detect_apn() {
+	local at="$1" imsi mccmnc out
+	[ -n "$CFG_APN" ] && { printf '%s\n' "$CFG_APN"; return 0; }
+	out=$(at_cmd "$at" "AT+CIMI" 3 2>/dev/null)
+	imsi=$(printf '%s\n' "$out" | grep -E '^[0-9]{15}$' | head -n1)
+	[ -n "$imsi" ] || { printf '%s\n' 'CMNET'; return 0; }
+	mccmnc=$(printf '%s' "$imsi" | cut -c1-5)
+	case "$mccmnc" in
+		46001|46006) printf '%s\n' '3GNET' ;;		# China Unicom
+		46003|46005|46011) printf '%s\n' 'CTNET' ;;	# China Telecom
+		46015) printf '%s\n' 'CBNET' ;;			# China Broadcast
+		46000|46002|46004|46007|46008) printf '%s\n' 'CMNET' ;; # China Mobile
+		*) printf '%s\n' 'CMNET' ;;
+	esac
+}
+
+boot() {
+	# Wait for USB enumeration / ttyUSB2 creation after boot
+	local i=0
+	while [ "$i" -lt 15 ]; do
+		find_at_port >/dev/null 2>&1 && break
+		sleep 1
+		i=$((i + 1))
+	done
+	start
+}
+
+start() {
+	[ "$CFG_ENABLED" = "1" ] || return 0
+	[ -e "$LOCK" ] && return 0
+	touch "$LOCK"
+
+	local at cur out apn changed=0 i
+	at=$(find_at_port)
+	if [ -z "$at" ]; then
+		logger -t quectel-rm500u "AT port not found; waiting for hotplug"
+		rm -f "$LOCK"
+		return 1
+	fi
+
+	out=$(at_cmd "$at" 'AT+QCFG="usbnet"' 3 2>/dev/null)
+	cur=$(printf '%s\n' "$out" | sed -n 's/.*+QCFG: "usbnet",\([0-9]*\).*/\1/p')
+	logger -t quectel-rm500u "found AT port $at, usbnet=$cur (target=$CFG_USBNET)"
+
+	if [ "$cur" != "$CFG_USBNET" ]; then
+		at_cmd "$at" "AT+QCFG=\"usbnet\",$CFG_USBNET" 3 >/dev/null 2>&1 || {
+			logger -t quectel-rm500u "failed to set usbnet mode"; rm -f "$LOCK"; return 1;
+		}
+		at_cmd "$at" 'AT+QCFG="nat",0' 3 >/dev/null 2>&1
+		at_cmd "$at" 'AT+CFUN=1,1' 3 >/dev/null 2>&1
+		changed=1
+		logger -t quectel-rm500u "switched to NCM mode, waiting for modem reboot"
+		sleep 8
+		at=$(find_at_port)
+		if [ -z "$at" ]; then
+			logger -t quectel-rm500u "AT port did not come back after reboot"
+			rm -f "$LOCK"
+			return 1
+		fi
+	fi
+
+	apn=$(detect_apn "$at")
+	logger -t quectel-rm500u "using APN=$apn (cid=$CFG_CID, ip_type=$CFG_IPTYPE)"
+
+	# Configure PDP context and enable auto-dial on boot / auto-reconnect
+	at_cmd "$at" "AT+QICSGP=$CFG_CID,$CFG_IPTYPE,\"$apn\",\"$CFG_USER\",\"$CFG_PASS\",1" 3 >/dev/null 2>&1
+	at_cmd "$at" "AT+QNETDEVCTL=$CFG_CID,3,1" 3 >/dev/null 2>&1 || {
+		logger -t quectel-rm500u "AT+QNETDEVCTL failed"; rm -f "$LOCK"; return 1;
+	}
+
+	# Wait for cdc_ncm adapter to appear
+	i=0
+	while [ "$i" -lt 20 ]; do
+		[ -d "/sys/class/net/$CFG_IFACE" ] && break
+		sleep 1
+		i=$((i + 1))
+	done
+
+	if [ -d "/sys/class/net/$CFG_IFACE" ]; then
+		ip link set "$CFG_IFACE" up 2>/dev/null
+		ifup wwan_5g 2>/dev/null
+		logger -t quectel-rm500u "5G NCM ready on $CFG_IFACE (changed=$changed)"
+	else
+		logger -t quectel-rm500u "modem configured but $CFG_IFACE not present yet"
+	fi
+
+	rm -f "$LOCK"
+	return 0
+}
+
+stop() {
+	local at
+	at=$(find_at_port)
+	[ -n "$at" ] && at_cmd "$at" "AT+QNETDEVCTL=$CFG_CID,0,0" 3 >/dev/null 2>&1
+	ifdown wwan_5g 2>/dev/null
+	rm -f "$LOCK"
+}
+
+status() {
+	local at
+	at=$(find_at_port)
+	echo "AT port  : ${at:-not found}"
+	echo "NIC      : $CFG_IFACE $( [ -d "/sys/class/net/$CFG_IFACE" ] && echo present || echo missing )"
+	if [ -d "/sys/class/net/$CFG_IFACE" ]; then
+		ip -4 addr show dev "$CFG_IFACE" | grep 'inet ' || true
+	fi
+	[ -n "$at" ] && {
+		echo "SIM      : $(at_cmd "$at" 'AT+CPIN?' 2 2>/dev/null | grep '+CPIN:' | head -n1)"
+		echo "Network  : $(at_cmd "$at" 'AT+C5GREG?' 2 2>/dev/null | grep '+C5GREG:' | head -n1)"
+		echo "APN      : $(at_cmd "$at" "AT+QICSGP=$CFG_CID" 2 2>/dev/null | grep '+QICSGP:' | head -n1)"
+	}
+}
+
+info() {
+	local at
+	at=$(find_at_port)
+	[ -n "$at" ] || { echo "AT port not found"; return 1; }
+	at_cmd "$at" "ATI" 2 2>/dev/null
+	at_cmd "$at" "AT+CGMR" 2 2>/dev/null
+	at_cmd "$at" "AT+QCFG=\"usbnet\"" 2 2>/dev/null
+}
+
+apn() {
+	local at
+	at=$(find_at_port)
+	[ -n "$at" ] && at_cmd "$at" "AT+QICSGP=$CFG_CID" 2 2>/dev/null | grep '+QICSGP:'
+}
