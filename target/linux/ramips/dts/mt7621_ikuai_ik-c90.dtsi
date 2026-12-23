@@ -188,15 +188,9 @@
 	status = "okay";
 };
 
-/* USB 2.0 (external port) + USB 3.0 xHCI (RM500U-CNV may sit on either bus) */
-&ehci {
-	status = "okay";
-};
-
-&ohci {
-	status = "okay";
-};
-
+/* USB: in modern MT7621 kernels the single xHCI controller (1e1c0000)
+ * serves all ports incl. the USB2 hub (see xhci_ehci_port1/ehci_port2
+ * child nodes in mt7621.dtsi). There is no separate ehci/ohci node. */
 &xhci {
 	status = "okay";
 };
