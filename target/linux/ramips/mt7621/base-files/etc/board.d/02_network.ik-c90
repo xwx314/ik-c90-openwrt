@@ -1,0 +1,16 @@
+# Merge into ramips_setup_interfaces() in:
+#   target/linux/ramips/mt7621/base-files/etc/board.d/02_network
+# Place BEFORE the default `*)` case.
+#
+# IK-C90 has 3 Gigabit ports: 1 WAN + 2 LAN (LAN/WAN customizable in stock FW;
+# physical DSA port labels come from mt7621_ikuai_ik-c90.dtsi).
+
+	ikuai,ik-c90)
+		ucidef_set_interfaces_lan_wan "lan1 lan2" "wan"
+		;;
+
+# Merge into ramips_setup_macs() in the same file (optional, label MAC):
+
+	ikuai,ik-c90)
+		label_mac=$(mtd_get_mac_binary factory 0x4)
+		;;
