@@ -25,7 +25,7 @@ jobs:
 
       - name: Apply IK-C90 adaptation
         run: |
-          python3 openwrt-ik-c90/scripts/install_into_openwrt.py openwrt
+          python3 scripts/install_into_openwrt.py openwrt
           echo "--- mt7621.mk tail ---"
           tail -n 30 openwrt/target/linux/ramips/image/mt7621.mk
           echo "--- 02_network ik-c90 ---"
