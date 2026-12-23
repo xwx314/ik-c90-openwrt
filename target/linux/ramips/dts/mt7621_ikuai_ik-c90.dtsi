@@ -123,7 +123,8 @@
  * actually has two separate endpoints (e.g. MT7915 on pcie0 + MT7916 on
  * pcie1), enable &pcie0 with its own eeprom cell as well.
  *
- * Check with: lspci or `cat /sys/bus/pci/devices/*/device` (expect 14c3:7915 / 14c3:7916)
+ * Check with: lspci, or read /sys/bus/pci/devices/<slot>/device
+ * (expect 14c3:7915 on pcie1 / 14c3:7916 on pcie0)
  */
 &pcie1 {
 	wifi@0,0 {
