@@ -30,7 +30,9 @@ config interface 'wan'
 	option metric '10'
 	option ipv6 'auto'
 	# user-requested MAC clone (applies to wired WAN port)
-	option macaddr '08:9e:4b:11:0b:53'
+	# NOTE: verified from Factory dump @0x10008: the device's label MAC is
+	# 08:9b:4b:11:0b:53 (earlier note of "08:9e:..." was a misread of 9b).
+	option macaddr '08:9b:4b:11:0b:53'
 
 config interface 'wan6'
 	option device 'wan'
