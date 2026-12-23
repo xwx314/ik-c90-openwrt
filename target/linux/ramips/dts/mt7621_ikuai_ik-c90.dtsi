@@ -43,10 +43,6 @@
 	model = "iKuai IK-C90";
 
 	aliases {
-		led-boot = &led_pwr;
-		led-failsafe = &led_pwr;
-		led-running = &led_pwr;
-		led-upgrade = &led_pwr;
 		label-mac-device = &gmac0;
 	};
 
@@ -54,61 +50,18 @@
 		bootargs = "console=ttyS0,115200";
 	};
 
-	leds {
-		compatible = "gpio-leds";
-
-		/* FIXME: verify GPIO numbers from gpio-line-names / schematic */
-		led_pwr: led-0 {
-			color = <LED_COLOR_ID_GREEN>;
-			function = LED_FUNCTION_POWER;
-			gpios = <&gpio 15 GPIO_ACTIVE_LOW>;
-		};
-
-		led-1 {
-			color = <LED_COLOR_ID_BLUE>;
-			function = LED_FUNCTION_WLAN;
-			gpios = <&gpio 14 GPIO_ACTIVE_LOW>;
-		};
-
-		led-2 {
-			color = <LED_COLOR_ID_GREEN>;
-			function = LED_FUNCTION_WAN;
-			gpios = <&gpio 13 GPIO_ACTIVE_LOW>;
-		};
-
-		led-3 {
-			color = <LED_COLOR_ID_BLUE>;
-			function = LED_FUNCTION_INDICATOR;
-			function-enumerator = <1>;	/* 4G */
-			gpios = <&gpio 12 GPIO_ACTIVE_LOW>;
-		};
-
-		led-4 {
-			color = <LED_COLOR_ID_BLUE>;
-			function = LED_FUNCTION_INDICATOR;
-			function-enumerator = <2>;	/* 5G */
-			gpios = <&gpio 11 GPIO_ACTIVE_LOW>;
-		};
+	chosen {
+		bootargs = "console=ttyS0,115200";
 	};
 
-	keys {
-		compatible = "gpio-keys";
-
-		/* FIXME: verify GPIO numbers by holding the button and reading /sys/kernel/debug/gpio */
-		reset {
-			label = "reset";
-			gpios = <&gpio 4 GPIO_ACTIVE_LOW>;
-			linux,code = <KEY_RESTART>;
-			debounce-interval = <60>;
-		};
-
-		mesh {
-			label = "mesh";
-			gpios = <&gpio 18 GPIO_ACTIVE_LOW>;
-			linux,code = <KEY_WPS_BUTTON>;
-			debounce-interval = <60>;
-		};
-	};
+	/*
+	 * NOTE (v2): all guessed LED/button GPIO definitions were REMOVED.
+	 * The v1 guesses (GPIO 11-15, 4, 18, 19) collided with real pinmux
+	 * functions (GPIO 12/13 = uart1 console pins!) and one output ("reset",
+	 * GPIO 19) may have been holding the RM500U modem in reset. LEDs and
+	 * buttons will be re-added after the real pins are probed on live
+	 * hardware (stock firmware + gpio-line-names).
+	 */
 };
 
 /* Flash node (NAND partitions + nvmem cells) is defined in mt7621_ikuai_ik-c90.dts */
@@ -140,11 +93,9 @@
 	/* nvmem-cell-names = "mac-address"; */
 };
 
-&gmac1 {
-	status = "okay";
-	/* nvmem-cells = <&macaddr_factory_...>; */
-	/* nvmem-cell-names = "mac-address"; */
-};
+/* gmac1 (external RGMII2 MAC) unused on this board - all 3 jacks are on
+ * the internal MT7530 switch. Leave it disabled so the rgmii2 pinmux stays
+ * untouched. */
 
 /*
  * MT7530 DSA switch: IK-C90 has 3 external Gigabit ports.
@@ -170,22 +121,6 @@
 			/* nvmem-cell-names = "mac-address"; */
 		};
 	};
-};
-
-/* Release shared pins for GPIO use (verify against your board's pinmux needs) */
-&state_default {
-	gpio {
-		groups = "i2c", "uart2", "uart3";
-		function = "gpio";
-	};
-};
-
-&uartlite2 {
-	status = "okay";
-};
-
-&uartlite3 {
-	status = "okay";
 };
 
 /* USB: in modern MT7621 kernels the single xHCI controller (1e1c0000)
