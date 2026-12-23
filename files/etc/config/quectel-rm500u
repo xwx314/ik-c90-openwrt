@@ -1,0 +1,14 @@
+# Quectel RM500U-CNV 5G modem settings for iKuai IK-C90
+# Managed by /etc/init.d/quectel-rm500u
+
+config modem 'rm500u'
+	option at_device '/dev/ttyUSB2'		# auto-detected if empty or wrong
+	option usbnet '5'			# 5 = NCM (Linux recommended); 1 = ECM; 3 = RNDIS
+	option cid '1'
+	# Leave apn empty to auto-select by operator MCC/MNC (CMNET / 3GNET / CTNET / CBNET)
+	option apn ''
+	option username ''
+	option password ''
+	option ip_type '1'			# 1 = IPv4, 2 = IPv6, 3 = IPv4v6
+	option netdev_iface 'usb0'		# CDC-NCM interface name (usb0 / wwan0)
+	option enabled '1'
