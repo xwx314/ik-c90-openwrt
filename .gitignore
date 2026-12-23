@@ -1,0 +1,9 @@
+*.log
+*.bak*
+*.pyc
+__pycache__/
+_tmp_*
+rawcap_*
+scripts/mt7621_ikuai_ik-c90.dts.bak-v1
+scripts/mt7621.mk.ik-c90.bak-v1
+*.miora
