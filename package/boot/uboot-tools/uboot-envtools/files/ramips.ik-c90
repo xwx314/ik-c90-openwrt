@@ -1,0 +1,7 @@
+# Merge into: package/boot/uboot-tools/uboot-envtools/files/ramips
+# "Config" MTD partition is 256 KiB (0x80000-0xC0000); env window 128 KiB
+# (printenv: "Environment size: 211/131068 bytes").
+
+	ikuai,ik-c90)
+		ubootenv_add_uci_config "/dev/mtd1" "0x0" "0x20000" "0x20000"
+		;;
