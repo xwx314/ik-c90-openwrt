@@ -1,0 +1,7 @@
+# Merge into platform_do_upgrade() in:
+#   target/linux/ramips/mt7621/base-files/lib/upgrade/platform.sh
+# Place BEFORE the default case. Enables nand_do_upgrade (kernel FIT + UBI).
+
+	ikuai,ik-c90)
+		nand_do_upgrade "$1"
+		;;
